@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A sun on the horizon under an arc of five dots: the five daily prayers. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android" android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
+  <path android:fillColor="#f2a65a" android:pathData="M40,68a14,14 0 0 1 28,0z" />
+  <path android:fillColor="#ffffff" android:pathData="M30,71h48v3h-48z" />
+  <path android:fillColor="#ffffff" android:pathData="M26,64a4,4 0 1 0 8,0a4,4 0 1 0 -8,0zM34,47a4,4 0 1 0 8,0a4,4 0 1 0 -8,0zM50,40a4,4 0 1 0 8,0a4,4 0 1 0 -8,0zM66,47a4,4 0 1 0 8,0a4,4 0 1 0 -8,0zM74,64a4,4 0 1 0 8,0a4,4 0 1 0 -8,0z" />
+</vector>

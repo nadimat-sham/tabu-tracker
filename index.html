@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Tabu</title>
+<style>
+:root{
+  --night:#141b3c; --sun:#f2a65a;
+  --page:#eef1f8; --card:#fff; --ink:#1a2142; --soft:#5a6385; --line:#dbe0ee; --fill:#e6eaf5;
+  --done:#1c7a5d; --late:#a85512; --late-fill:#fbe9d6; --main:#2b3a78; --on-main:#fff;
+  color-scheme:light;
+}
+@media (prefers-color-scheme:dark){:root{
+  --page:#0d1228; --card:#182043; --ink:#eef1ff; --soft:#a7b0d2; --line:#2b3563; --fill:#242e5a;
+  --done:#4cc39b; --late:#f5b273; --late-fill:#43301f; --main:#f2a65a; --on-main:#141b3c;
+  color-scheme:dark;
+}}
+*{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+html,body{margin:0;height:100%}
+body{background:var(--page);color:var(--ink);font:16px/1.4 Roboto,system-ui,sans-serif;display:flex;flex-direction:column}
+button,input,textarea{font:inherit;color:inherit}
+button{border:0;background:none;padding:0;text-align:left;cursor:pointer}
+:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+h1,h2,p{margin:0}
+main{flex:1;overflow-y:auto;overscroll-behavior:contain}
+.wrap{max-width:560px;margin:0 auto;padding:4px 16px 28px}
+
+/* sky */
+.sky{color:#fff;padding:10px 12px 14px;background:linear-gradient(var(--night),var(--low))}
+.sky.night{--low:#2a3a75}.sky.dawn{--low:#96586b}.sky.day{--low:#2c6796}.sky.dusk{--low:#8c4a52}
+.sky>*{max-width:536px;margin:0 auto}
+.days{display:flex;align-items:center;justify-content:space-between}
+.days button{width:48px;height:48px;display:grid;place-items:center;border-radius:50%}
+.days button:disabled{opacity:.25}
+.days div{text-align:center}
+.days h1{font-size:21px;font-weight:600}
+.days p{font-size:14px;opacity:.85}
+.sky svg.arc{display:block;width:100%;height:auto}
+.arc text{fill:#fff;font-size:12px;text-anchor:middle}
+.tally{text-align:center;font-size:16px;margin-top:2px}
+.bar{color:#fff;background:var(--night);padding:16px 20px}
+.bar h1{font-size:22px;font-weight:600;max-width:528px;margin:0 auto}
+
+h2{font-size:17px;font-weight:600;margin:22px 4px 8px}
+.card{background:var(--card);border-radius:16px;overflow:hidden}
+.row{display:flex;align-items:center;min-height:64px;padding-right:8px}
+.row+.row{border-top:1px solid var(--line)}
+.tick{flex:none;width:64px;height:64px;display:grid;place-items:center}
+.tick i{width:30px;height:30px;border-radius:9px;border:2.5px solid var(--soft);display:grid;place-items:center;color:var(--card)}
+.tick svg{width:20px;height:20px;display:none}
+.tick[aria-checked=true] i{background:var(--done);border-color:var(--done)}
+.tick.late i{background:var(--late);border-color:var(--late)}
+.tick[aria-checked=true] svg{display:block}
+.body{flex:1;min-width:0;padding:10px 4px;min-height:64px;display:flex;flex-direction:column;justify-content:center}
+.body b{font-weight:500;font-size:17px;overflow-wrap:anywhere}
+.body small{color:var(--soft);font-size:14px;overflow-wrap:anywhere}
+.body small.warn{color:var(--late)}
+.struck b{text-decoration:line-through;color:var(--soft)}
+.pill{flex:none;min-height:44px;padding:0 14px;border-radius:22px;background:var(--fill);font-size:15px;font-weight:500;margin-left:6px;font-variant-numeric:tabular-nums}
+.pill.warn{background:var(--late-fill);color:var(--late)}
+.empty{padding:18px 16px;color:var(--soft)}
+.add{display:block;width:100%;min-height:52px;margin-top:10px;border-radius:16px;border:2px dashed var(--line);text-align:center;font-weight:500;color:var(--ink)}
+.big{display:block;width:100%;min-height:54px;border-radius:16px;background:var(--main);color:var(--on-main);text-align:center;font-weight:600;font-size:17px;margin-top:16px}
+.plain{display:block;width:100%;min-height:48px;text-align:center;font-weight:500;margin-top:4px;color:var(--soft)}
+.plain.red{color:#c03a3a}
+@media (prefers-color-scheme:dark){.plain.red{color:#ff9c9c}}
+.notice{background:var(--late-fill);color:var(--late);border-radius:16px;padding:14px 16px;margin-top:14px}
+.notice .pill{background:var(--card);margin:10px 0 0;color:var(--ink)}
+
+nav{flex:none;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom)}
+nav button{flex:1;min-height:60px;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:2px;font-size:13px;color:var(--soft)}
+nav svg{width:24px;height:24px}
+nav [aria-current]{color:var(--ink);font-weight:600;box-shadow:inset 0 3px var(--sun)}
+svg.ico{fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+
+/* sheets */
+dialog{border:0;color:var(--ink);background:var(--card)}
+dialog::backdrop{background:#080c1fb3}
+#sheet{width:100%;max-width:560px;position:fixed;top:auto;bottom:0;left:0;right:0;margin:0 auto;border-radius:22px 22px 0 0;padding:20px 20px calc(16px + env(safe-area-inset-bottom));max-height:92%;overflow-y:auto}
+#sheet h2{font-size:21px;margin:0 0 4px}
+#sheet .sub{color:var(--soft)}
+label.field,.field{display:block;margin-top:16px;font-weight:500}
+.field input,.field textarea{display:block;width:100%;min-height:50px;margin-top:6px;padding:12px;border:1.5px solid var(--line);border-radius:12px;background:var(--page);font-weight:400}
+.field textarea{resize:none}
+.chips{display:flex;flex-wrap:wrap;margin:8px -8px 0 0}
+.chips button{margin:0 8px 8px 0;min-height:44px;padding:0 16px;border-radius:22px;background:var(--fill)}
+.chips [data-field=voice]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.hint{color:var(--soft);font-size:14px;font-weight:400;margin-bottom:8px}
+.chips [aria-pressed=true]{background:var(--main);color:var(--on-main);font-weight:500}
+.switch{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin-top:8px}
+.switch span{flex:1}.switch small{display:block;color:var(--soft);font-weight:400}
+.switch i,.mini i{flex:none;width:50px;height:30px;border-radius:15px;background:var(--soft);position:relative;transition:background .15s}
+.switch i::after,.mini i::after{content:"";position:absolute;top:3px;left:3px;width:24px;height:24px;border-radius:50%;background:#fff;transition:left .15s}
+[aria-checked=true]>i.sw{background:var(--done)}[aria-checked=true]>i.sw::after{left:23px}
+.mini{width:62px;height:64px;display:grid;place-items:center}
+.row input[type=time]{border:0;background:var(--fill);border-radius:12px;height:44px;width:132px;padding:0 8px 0 10px;margin-right:4px}
+.error{color:var(--late);margin-top:12px;font-weight:500}
+
+#counter{width:100%;height:100%;max-width:none;max-height:none;margin:0;padding:0;background:var(--night);color:#fff}
+#counter[open]{display:flex;flex-direction:column}
+.chead{display:flex;align-items:center;padding:8px;gap:4px}
+.chead h2{flex:1;margin:0;text-align:center;font-size:20px;overflow-wrap:anywhere}
+.chead button,.cfoot button{min-height:52px;min-width:64px;padding:0 16px;text-align:center;border-radius:26px}
+.tap{flex:1;min-height:0;display:grid;place-items:center;width:100%;touch-action:manipulation;user-select:none;-webkit-user-select:none}
+.tap svg{width:min(78vw,56vh);height:auto}
+.tap text{fill:#fff;text-anchor:middle}
+.cfoot{display:flex;justify-content:space-between;padding:8px 16px 24px}
+.cfoot button{background:#2b3563}
+
+.rec{display:grid;place-items:center;width:132px;height:132px;margin:22px auto 10px;border-radius:50%;background:var(--main);color:var(--on-main);font-weight:600;font-size:19px;text-align:center}
+.rec.on{background:#b3363b;color:#fff}.rec b{display:block;font-size:26px;font-variant-numeric:tabular-nums}
+
+/* progress */
+.grid{width:100%;border-collapse:collapse;table-layout:fixed}
+.grid th,.grid td{text-align:center;height:44px;font-weight:400;font-size:13px;color:var(--soft);padding:0}
+.grid th:first-child{width:34%;text-align:left;padding-left:14px;color:var(--ink);font-size:15px;overflow-wrap:anywhere}
+.grid tr+tr>*{border-top:1px solid var(--line)}
+.mark{vertical-align:middle;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:8px;border:2px solid var(--line);font-size:14px;font-weight:700}
+.mark.done{background:var(--done);border-color:var(--done);color:var(--card)}
+.mark.late{background:var(--late);border-color:var(--late);color:var(--card)}
+.mark.missed{border-color:var(--late);color:var(--late)}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 4px;font-size:14px;color:var(--soft)}
+.legend span{display:flex;align-items:center;gap:6px}
+.why{padding:12px 16px}.why+.why{border-top:1px solid var(--line)}
+.why small{color:var(--soft);display:block}
+#toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--page);padding:12px 18px;border-radius:14px;width:max-content;max-width:90%;opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.on{opacity:1}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main id="main"></main>
+<nav id="nav"></nav>
+<dialog id="sheet"></dialog>
+<dialog id="counter"></dialog>
+<div id="toast" role="status"></div>
+<script>
+"use strict";
+// ---------- dates ("2026-12-31") and times ("05:45") are plain local text ----------
+const two = n => String(n).padStart(2, "0");
+const dayOf = d => `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`;
+const timeOf = d => `${two(d.getHours())}:${two(d.getMinutes())}`;
+const dateOf = day => { const [y, m, d] = day.split("-").map(Number); return new Date(y, m - 1, d); };
+const addDays = (day, n) => { const d = dateOf(day); d.setDate(d.getDate() + n); return dayOf(d); };
+const today = () => dayOf(new Date());
+const showTime = t => { const [h, m] = t.split(":").map(Number); return `${h % 12 || 12}:${two(m)} ${h < 12 ? "AM" : "PM"}`; };
+const dateText = day => dateOf(day).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short" });
+const dayName = day => ({ [today()]: "Today", [addDays(today(), 1)]: "Tomorrow", [addDays(today(), -1)]: "Yesterday" })[day] || dateText(day);
+const esc = s => String(s).replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+
+// ---------- saved data ----------
+const phone = window.phone || null; // set by the Android app; in a browser the page still works, without alerts
+const START_ITEMS = [
+  ["fajr", "Fajr", "05:45", 1], ["dhuhr", "Dhuhr", "13:15", 1], ["asr", "Asr", "16:00", 1], ["maghrib", "Maghrib", "17:30", 1], ["isha", "Isha", "19:30", 1],
+  ["morning-dhikr", "Morning dhikr", "06:30"], ["evening-dhikr", "Evening dhikr", "18:00"], ["quran", "Read Quran", "21:00"],
+].map(([id, name, time, prayer]) => ({ id, name, time, prayer: !!prayer, alarm: false, target: 0 }));
+/* items:  daily things. target > 0 means it has a counter. ended = the day it was deleted.
+   log:    log[day][itemId] = {s: "done" | "late" | "missed", why, n: count}
+   remind: remind[itemId] = {day, s, why}: alert next time because of what happened on that day
+   skip:   skip[itemId] = a day with no alert, because Dismiss was pressed the day before
+   todos:  {id, text, day, time, done, voice} where time is set only when it has an alert
+   voices: {id, name}: the person's own recordings; the sound itself is a file kept by the phone app.
+           item.voice, todo.voice and remind.voice hold a recording's id, or "" for the phone's alarm sound */
+const blank = () => ({ started: today(), items: START_ITEMS, log: {}, remind: {}, skip: {}, todos: [], voices: [], loud: true });
+let state = blank();
+try {
+  const saved = phone ? phone.load() : localStorage.getItem("tabu");
+  if (saved) state = { ...state, ...JSON.parse(saved) };
+} catch (e) { console.error(e); }
+
+function save() {
+  const text = JSON.stringify(state);
+  try { if (phone) phone.save(text); else localStorage.setItem("tabu", text); } catch (e) { toast("Could not save. Check your phone's storage."); }
+  if (phone) phone.setAlerts(JSON.stringify(comingAlerts()));
+}
+const itemOf = id => state.items.find(i => i.id === id);
+const entry = (day, id) => state.log[day]?.[id] || {};
+const setEntry = (day, id, change) => { state.log[day] = { ...state.log[day], [id]: { ...entry(day, id), ...change } }; };
+const itemsOn = day => state.items.filter(i => (!i.ended || day < i.ended) && (!i.from || day >= i.from));
+
+// ---------- alerts ----------
+const doneWord = item => item.prayer ? "I prayed" : "Done";
+const sound = voice => ({ voice: voice || "", loud: state.loud || !!voice }); // a chosen recording always rings
+const voiceName = id => state.voices.find(v => v.id === id)?.name;
+const lastTime = r => `Last time: ${r.s}.${r.why ? ` Reason: ${r.why}` : ""}`;
+function comingAlerts(now = new Date()) {
+  const list = [], day0 = dayOf(now), time0 = timeOf(now);
+  for (const item of itemsOn(day0)) {
+    const again = state.remind[item.id];
+    if (!item.alarm && !again) continue;
+    let day = item.time > time0 ? day0 : addDays(day0, 1);
+    while (entry(day, item.id).s || state.skip[item.id] === day) day = addDays(day, 1);
+    list.push({ id: item.id, title: item.prayer ? `Pray ${item.name}` : item.name, note: again ? lastTime(again) : "", done: doneWord(item), day, time: item.time, ...sound(again ? again.voice : item.voice), usual: item.voice || "", repeat: item.alarm ? "daily" : "until" });
+  }
+  for (const t of state.todos)
+    if (!t.done && t.time && `${t.day} ${t.time}` > `${day0} ${time0}`)
+      list.push({ id: t.id, title: t.text, note: "", done: "Done", day: t.day, time: t.time, ...sound(t.voice), repeat: "once" });
+  if (testAlert && `${testAlert.day} ${testAlert.time}` > `${day0} ${time0}`) list.push(testAlert);
+  return list;
+}
+let testAlert = null;
+/** Buttons pressed on alerts while the app was closed. */
+function readInbox() {
+  if (!phone) return;
+  const inbox = JSON.parse(phone.takeInbox());
+  for (const { id, action, day } of inbox) {
+    const item = itemOf(id), todo = state.todos.find(t => t.id === id);
+    if (todo && action === "done") todo.done = Date.now();
+    if (item && action === "done") mark(id, day, "done");
+    if (item && action === "dismiss") { delete state.remind[id]; state.skip[id] = addDays(day, 1); }
+  }
+  save();
+}
+const stopAlert = id => phone?.clearAlert(id);
+const needPermission = () => { if (phone?.blocked() === "notifications") phone.allow(); };
+
+function mark(id, day, s) {
+  const e = { ...entry(day, id), s };
+  if (s === "done") delete e.why;
+  state.log[day] = { ...state.log[day], [id]: e };
+  if (s === "done" && state.remind[id] && day >= state.remind[id].day) delete state.remind[id];
+}
+function unmark(id, day) {
+  const e = entry(day, id); delete e.s; delete e.why;
+  if (state.remind[id]?.day === day) delete state.remind[id];
+}
+
+// ---------- drawing ----------
+const icon = (d, more = "") => `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true" ${more}><path d="${d}"/></svg>`;
+const I = { tick: "M5 12.5l4.5 4.5L19 7.5", left: "M15 5l-7 7 7 7", right: "M9 5l7 7-7 7",
+  today: "M3 18h18M7 18a5 5 0 0 1 10 0M12 5v3M4.5 9.5l2 2M19.5 9.5l-2 2", todo: "M4 7l2 2 3-4M4 16l2 2 3-4M13 7h7M13 17h7",
+  progress: "M5 20v-6M12 20V5M19 20v-10", settings: "M4 7h9M19 7h1M4 17h1M11 17h9M16 4.5v5M8 14.5v5" };
+let tab = "today", day = today(), weekEnd = today(), seenToday = today();
+const $ = id => document.getElementById(id);
+let toastTimer;
+function toast(text) { const t = $("toast"); t.textContent = text; t.classList.add("on"); clearTimeout(toastTimer); toastTimer = setTimeout(() => t.classList.remove("on"), 3000); }
+
+function draw() {
+  const top = $("main").scrollTop;
+  $("main").innerHTML = { today: drawToday, todo: drawTodo, progress: drawProgress, settings: drawSettings }[tab]();
+  $("main").scrollTop = top;
+  $("nav").innerHTML = [["today", "Today"], ["todo", "To-do"], ["progress", "Progress"], ["settings", "Alerts"]]
+    .map(([id, name]) => `<button data-do="tab" data-id="${id}" ${tab === id ? 'aria-current="page"' : ""}>${icon(I[id])}${name}</button>`).join("");
+}
+
+const passed = (item, d) => d < today() || (d === today() && item.time <= timeOf(new Date()));
+function skyNow() {
+  const t = timeOf(new Date()), at = id => itemOf(id).time;
+  return t < "04:30" || t >= at("isha") ? "night" : t < "07:30" ? "dawn" : t >= at("maghrib") ? "dusk" : "day";
+}
+function drawArc() {
+  const prayers = state.items.filter(i => i.prayer);
+  const next = day === today() ? prayers.find(p => !entry(day, p.id).s && !passed(p, day)) : null;
+  return `<svg class="arc" viewBox="0 0 320 104" aria-hidden="true"><path d="M36 74C80 6 240 6 284 74" fill="none" stroke="#fff" stroke-opacity=".35" stroke-width="2"/>${prayers.map((p, i) => {
+    const t = i / 4, u = 1 - t, x = 36 * u ** 3 + 240 * u * u * t + 720 * u * t * t + 284 * t ** 3, y = 74 * (u ** 3 + t ** 3) + 18 * u * t;
+    const s = entry(day, p.id).s;
+    return `<circle cx="${x}" cy="${y}" r="9" fill="${s === "done" ? "#f2a65a" : "#1d2650"}" stroke="${s === "done" || s === "late" || p === next ? "#f2a65a" : "#fff"}" stroke-width="2"/>${s === "late" ? `<circle cx="${x}" cy="${y}" r="4" fill="#f2a65a"/>` : ""}<text x="${x}" y="${y + 23}">${esc(p.name)}</text>`;
+  }).join("")}</svg>`;
+}
+function statusLine(item, d) {
+  const e = entry(d, item.id), again = state.remind[item.id];
+  if (e.s === "late" || e.s === "missed") return [`${e.s === "late" ? "Late" : "Missed"}${e.why ? `: ${e.why}` : ""}`, "warn"];
+  if (e.s === "done") return [item.prayer ? "Prayed on time" : "Done", ""];
+  if (d < today()) return ["Not ticked", "warn"];
+  if (d === today() && again) return [lastTime(again), "warn"];
+  const alert = item.alarm && state.skip[item.id] !== d;
+  return [(item.prayer || item.alarm ? showTime(item.time) : "") + (alert ? ", alert on" : ""), ""];
+}
+function itemRow(item, d) {
+  const e = entry(d, item.id), ticked = e.s === "done" || e.s === "late", [line, tone] = statusLine(item, d);
+  const side = item.target && e.s !== "missed" && e.s !== "late" ? `<button class="pill" data-do="count" data-id="${item.id}" aria-label="Count ${esc(item.name)}">${e.n || 0} / ${item.target}</button>`
+    : !e.s && passed(item, d) ? `<button class="pill warn" data-do="item" data-id="${item.id}" aria-label="${esc(item.name)}: late or missed">${item.prayer ? "Late or missed?" : "Missed?"}</button>` : "";
+  return `<div class="row"><button class="tick ${e.s || ""}" role="checkbox" aria-checked="${ticked}" aria-label="${esc(item.name)}" data-do="tick" data-id="${item.id}"><i>${icon(I.tick, 'style="stroke-width:3.5"')}</i></button>
+    <button class="body" data-do="item" data-id="${item.id}"><b>${esc(item.name)}</b>${line ? `<small class="${tone}">${esc(line)}</small>` : ""}</button>${side}</div>`;
+}
+function todoRow(t) {
+  const when = t.day ? dayName(t.day) + (t.time ? `, ${showTime(t.time)}` : "") : "";
+  const late = !t.done && t.day && (t.day < today() || (t.day === today() && t.time && t.time <= timeOf(new Date())));
+  return `<div class="row ${t.done ? "struck" : ""}"><button class="tick" role="checkbox" aria-checked="${!!t.done}" aria-label="${esc(t.text)}" data-do="todo-tick" data-id="${t.id}"><i>${icon(I.tick, 'style="stroke-width:3.5"')}</i></button>
+    <button class="body" data-do="todo-edit" data-id="${t.id}"><b>${esc(t.text)}</b>${when ? `<small class="${late ? "warn" : ""}">${when}${t.time && !late ? ", alert on" : ""}</small>` : ""}</button></div>`;
+}
+const byTime = (a, b) => `${a.day} ${a.time || "99"}`.localeCompare(`${b.day} ${b.time || "99"}`);
+function drawToday() {
+  const items = itemsOn(day), prayers = items.filter(i => i.prayer), others = items.filter(i => !i.prayer);
+  const onTime = prayers.filter(p => entry(day, p.id).s === "done").length;
+  const due = day === today() ? state.todos.filter(t => !t.done && t.day && t.day <= day).sort(byTime) : [];
+  return `<header class="sky ${skyNow()}"><div class="days"><button data-do="day" data-n="-1" aria-label="Day before" ${day <= state.started ? "disabled" : ""}>${icon(I.left, 'width="26"')}</button>
+    <div><h1>${dayName(day)}</h1><p>${dateOf(day).toLocaleDateString("en-GB", { weekday: "long", day: "numeric", month: "long" })}</p></div>
+    <button data-do="day" data-n="1" aria-label="Next day" ${day >= today() ? "disabled" : ""}>${icon(I.right, 'width="26"')}</button></div>${drawArc()}<p class="tally">${onTime} of 5 prayed on time</p></header>
+  <div class="wrap">${blockedNotice()}<h2>Prayers</h2><div class="card">${prayers.map(i => itemRow(i, day)).join("")}</div>
+  ${due.length ? `<h2>To do today</h2><div class="card">${due.map(todoRow).join("")}</div>` : ""}
+  <h2>Every day</h2>${others.length ? `<div class="card">${others.map(i => itemRow(i, day)).join("")}</div>` : ""}
+  <button class="add" data-do="item-new">Add a daily task</button></div>`;
+}
+function drawTodo() {
+  const open = state.todos.filter(t => !t.done), now = today(), next = addDays(now, 1);
+  const groups = [["From before", t => t.day && t.day < now], ["Today", t => t.day === now], ["Tomorrow", t => t.day === next], ["Later", t => t.day > next], ["Any day", t => !t.day]];
+  const finished = state.todos.filter(t => t.done).sort((a, b) => b.done - a.done);
+  return `<header class="bar"><h1>To-do</h1></header><div class="wrap">${blockedNotice()}<button class="big" data-do="todo-new">Add a task</button>
+  ${open.length ? "" : `<p class="empty">Nothing to do. Add a task, like "Go to the bazar tomorrow", and set an alert for it.</p>`}
+  ${groups.map(([name, test]) => { const list = open.filter(test).sort(byTime); return list.length ? `<h2>${name}</h2><div class="card">${list.map(todoRow).join("")}</div>` : ""; }).join("")}
+  ${finished.length ? `<h2>Done</h2><div class="card">${finished.map(todoRow).join("")}</div><button class="plain" data-do="todo-clear">Clear done tasks</button>` : ""}</div>`;
+}
+function streak(item) {
+  let n = 0, d = today();
+  if (entry(d, item.id).s !== "done") d = addDays(d, -1);
+  while (entry(d, item.id).s === "done") { n++; d = addDays(d, -1); }
+  return n;
+}
+function drawProgress() {
+  const days = [...Array(7)].map((_, i) => addDays(weekEnd, i - 6));
+  const items = state.items.filter(i => days.some(d => itemsOn(d).includes(i)));
+  const cell = (item, d) => {
+    if (d > today() || d < state.started || !itemsOn(d).includes(item)) return "";
+    const s = entry(d, item.id).s || (d < today() ? "missed" : "");
+    return `<span class="mark ${s}" role="img" aria-label="${s || "not yet"}">${{ done: "✓", late: "L", missed: "✕" }[s] || ""}</span>`;
+  };
+  const reasons = Object.keys(state.log).sort().reverse().flatMap(d => state.items.filter(i => entry(d, i.id).why).map(i => ({ d, i, e: entry(d, i.id) })));
+  const best = state.items.filter(i => !i.ended).map(i => [i, streak(i)]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]);
+  return `<header class="bar"><h1>Progress</h1></header><div class="wrap">
+  <div class="days" style="margin-top:10px"><button data-do="week" data-n="-7" aria-label="Week before" ${days[0] <= state.started ? "disabled" : ""}>${icon(I.left, 'width="26"')}</button><b>${dateText(days[0])} to ${dateText(days[6])}</b><button data-do="week" data-n="7" aria-label="Next week" ${weekEnd >= today() ? "disabled" : ""}>${icon(I.right, 'width="26"')}</button></div>
+  <div class="card"><table class="grid"><tr><th></th>${days.map(d => `<th>${dateOf(d).toLocaleDateString("en-GB", { weekday: "short" })}<br>${dateOf(d).getDate()}</th>`).join("")}</tr>
+  ${items.map(i => `<tr><th>${esc(i.name)}</th>${days.map(d => `<td>${cell(i, d)}</td>`).join("")}</tr>`).join("")}</table></div>
+  <div class="legend"><span><i class="mark done">✓</i>Done</span><span><i class="mark late">L</i>Late</span><span><i class="mark missed">✕</i>Missed</span></div>
+  ${best.length ? `<h2>Days in a row</h2><div class="card">${best.map(([i, n]) => `<div class="why">${esc(i.name)}: <b>${n} days</b></div>`).join("")}</div>` : ""}
+  <h2>Your reasons</h2><div class="card">${reasons.slice(0, 60).map(({ d, i, e }) => `<div class="why"><small>${dateText(d)}, ${esc(i.name)}, ${e.s}</small>${esc(e.why)}</div>`).join("") || `<p class="empty">When you miss something and write why, it shows here.</p>`}</div></div>`;
+}
+function blockedNotice() {
+  const wants = comingAlerts().length, why = wants && phone ? phone.blocked() : "";
+  const text = { notifications: "Your phone is blocking alerts from Tabu, so nothing will ring.", exact: "Your phone may ring alerts late. Allow exact alarms.", screen: "Allow full-screen alerts so the alarm shows when your phone is locked." }[why];
+  return text ? `<div class="notice">${text}<br><button class="pill" data-do="allow">Allow</button></div>` : "";
+}
+function drawSettings() {
+  const row = i => `<div class="row" style="padding-left:12px"><button class="body" data-do="alert" data-id="${i.id}"><b>${esc(i.name)}</b>${i.voice ? `<small>${esc(voiceName(i.voice))}</small>` : ""}${state.skip[i.id] > today() && i.alarm ? `<small class="warn">No alert tomorrow</small>` : state.remind[i.id] && !i.alarm ? `<small class="warn">Next time only</small>` : ""}</button>
+    <input type="time" required value="${i.time}" data-time="${i.id}" aria-label="${esc(i.name)} time"><button class="mini" role="switch" aria-checked="${i.alarm}" aria-label="${esc(i.name)} alert every day" data-do="alarm" data-id="${i.id}"><i class="sw"></i></button></div>`;
+  const items = itemsOn(today());
+  return `<header class="bar"><h1>Alerts</h1></header><div class="wrap">${blockedNotice()}${phone ? "" : `<div class="notice">Alerts ring only in the phone app.</div>`}
+  <h2>Prayers</h2><p class="empty" style="padding:0 4px 10px">Set the times you pray. Change them when the season changes. Turn a switch on to get an alert every day. Tap a name to choose its sound.</p><div class="card">${items.filter(i => i.prayer).map(row).join("")}</div>
+  <h2>Every day</h2><div class="card">${items.filter(i => !i.prayer).map(row).join("") || `<p class="empty">No daily tasks.</p>`}</div>
+  <h2>Sound</h2><div class="card" style="padding:0 16px 8px"><button class="switch" role="switch" aria-checked="${state.loud}" data-do="loud"><span>Ring like an alarm<small>${state.loud ? "Rings for up to 2 minutes" : "One short sound"}</small></span><i class="sw"></i></button></div>
+  ${phone ? `<h2>My voice</h2>${state.voices.length ? `<div class="card">${state.voices.map(v => `<div class="row" style="padding-left:12px"><div class="body"><b>${esc(v.name)}</b></div><button class="pill" data-do="play" data-id="${v.id}" aria-label="Play ${esc(v.name)}">Play</button><button class="pill" data-do="voice-edit" data-id="${v.id}" aria-label="Change ${esc(v.name)}">Change</button></div>`).join("")}</div>` : `<p class="empty" style="padding:0 4px">Record your own voice, like "Wake up, it is time for Fajr". Then choose it for any alert.</p>`}
+  <button class="add" data-do="voice-new">Record my voice</button>
+  <h2>Check</h2><button class="add" data-do="test">Test alert (rings in 1 minute or less)</button>` : ""}</div>`;
+}
+
+// ---------- sheets ----------
+let form = null; // what the open sheet is editing
+const REASONS = ["Overslept", "Was busy", "Forgot", "Travelling", "Not well"];
+const chips = (list, field) => `<div class="chips">${list.map(([v, name]) => `<button type="button" data-do="pick" data-field="${field}" data-v="${esc(v)}" aria-pressed="${form[field] === v}">${esc(name)}</button>`).join("")}</div>`;
+const sw = (field, name, small = "") => `<button class="switch" role="switch" aria-checked="${!!form[field]}" data-do="flip" data-field="${field}"><span>${name}${small ? `<small>${small}</small>` : ""}</span><i class="sw"></i></button>`;
+const input = (field, name, more) => `<label class="field">${name}<input data-field="${field}" value="${esc(form[field] ?? "")}" ${more}></label>`;
+const soundField = () => phone ? `<div class="field">Sound${chips([["", state.loud ? "Phone alarm" : "Short sound"], ...state.voices.map(v => [v.id, v.name])], "voice")}${state.voices.length ? `<p class="hint">Hold a recording to change or delete it.</p>` : ""}<button class="pill" style="margin-left:0" data-do="voice-new">Record my voice</button></div>` : "";
+const SHEETS = {
+  alert() {
+    const item = itemOf(form.id);
+    return `<h2>${esc(item.name)}</h2><p class="sub">Alert</p>${sw("alarm", "Alert every day")}${input("time", "Time", 'type="time"')}${soundField()}
+    ${form.error ? `<p class="error" role="alert">${form.error}</p>` : ""}<button class="big" data-do="alert-save">Save</button>
+    ${state.skip[item.id] > today() && item.alarm ? `<button class="plain" data-do="unskip">Turn tomorrow's alert back on</button>` : ""}`;
+  },
+  voice() {
+    const on = form.step === "recording";
+    return `<h2>${form.old ? "Change recording" : "Record my voice"}</h2>
+    ${form.old || form.step === "ready" ? `${input("name", "Name", 'maxlength="40" placeholder="Wake up for Fajr"')}<div class="chips" style="margin-top:16px"><button data-do="play" data-id="${form.id}">Play</button><button data-do="rec-start">Record again</button></div>`
+      : `<p class="sub">${on ? "Speak now." : "Up to 1 minute. It will repeat while the alarm rings."}</p><button class="rec ${on ? "on" : ""}" data-do="${on ? "rec-stop" : "rec-start"}"><span>${on ? `<b id="secs">0:00</b>Stop` : "Record"}</span></button>`}
+    ${form.error ? `<p class="error" role="alert">${form.error}</p>` : ""}
+    ${form.old || form.step === "ready" ? `<button class="big" data-do="voice-save">Save</button>` : ""}
+    ${form.old ? `<button class="plain red" data-do="voice-delete">${form.sure ? "Tap again to delete" : "Delete this recording"}</button>` : ""}${form.old && !form.back ? "" : `<button class="plain" data-do="sheet-back">Cancel</button>`}`;
+  },
+  item() {
+    const item = itemOf(form.id), trouble = form.s === "late" || form.s === "missed";
+    return `<h2>${esc(item.name)}</h2><p class="sub">${dayName(form.day)}</p>
+    ${chips([["done", item.prayer ? "On time" : "Done"], ["late", "Late"], ["missed", "Missed"]], "s")}
+    ${trouble ? `<label class="field">What was the reason?<textarea rows="2" maxlength="300" data-field="why" placeholder="Write it, or choose one below">${esc(form.why)}</textarea></label>${chips(REASONS.map(r => [r, r]), "why")}
+      ${sw("again", "Alert me next time", `At ${showTime(item.time)}, with this reason`)}${form.again ? soundField() : ""}` : ""}
+    <button class="big" data-do="item-save">Save</button>
+    ${item.prayer ? "" : `<button class="plain" data-do="item-edit">Change this task</button>`}
+    ${state.skip[item.id] > today() && item.alarm ? `<button class="plain" data-do="unskip">Turn tomorrow's alert back on</button>` : ""}`;
+  },
+  edit() {
+    return `<h2>${form.id ? "Change daily task" : "New daily task"}</h2>${input("name", "Name", 'maxlength="60" placeholder="Durud"')}
+    ${sw("counted", "Count it", "Tap to count, like a tasbih")}${form.counted ? input("target", "How many each day?", 'type="number" inputmode="numeric" min="1" max="100000"') : ""}
+    ${sw("alarm", "Alert every day")}${form.alarm ? input("time", "Time", 'type="time"') + soundField() : ""}
+    ${form.error ? `<p class="error" role="alert">${form.error}</p>` : ""}<button class="big" data-do="edit-save">Save</button>
+    ${form.id ? `<button class="plain red" data-do="edit-delete">${form.sure ? "Tap again to delete" : "Delete this task"}</button>` : ""}`;
+  },
+  todo() {
+    return `<h2>${form.id ? "Change task" : "New task"}</h2>${input("text", "What do you need to do?", 'maxlength="200" placeholder="Go to the bazar"')}
+    <div class="field">Which day?${chips([["", "Any day"], [today(), "Today"], [addDays(today(), 1), "Tomorrow"], ["pick", "Choose a date"]], "when")}</div>
+    ${form.when === "pick" ? input("date", "Date", `type="date" min="${today()}"`) : ""}
+    ${form.when ? sw("alert", "Alert me") + (form.alert ? input("time", "Time", 'type="time"') + soundField() : "") : ""}
+    ${form.error ? `<p class="error" role="alert">${form.error}</p>` : ""}<button class="big" data-do="todo-save">Save</button>
+    ${form.id ? `<button class="plain red" data-do="todo-delete">Delete this task</button>` : ""}`;
+  },
+};
+function openSheet(kind, values) { form = { kind, ...values }; $("sheet").innerHTML = SHEETS[kind](); if (!$("sheet").open) $("sheet").showModal(); $("sheet").scrollTop = 0; }
+const redrawSheet = () => { $("sheet").innerHTML = SHEETS[form.kind](); };
+/** Close the sheet; from the recorder, go back to the sheet it was opened from. */
+function closeSheet() {
+  const back = form?.kind === "voice" && form.back;
+  if (form?.kind === "voice" && !form.old && !form.saved) { stopTimer(); phone.stopRecording(form.id); phone.deleteVoice(form.id); }
+  phone?.stopPlaying();
+  if (back) { form = back; redrawSheet(); } else $("sheet").close();
+}
+/** Everything that used one recording now uses another, also the sheet we go back to. */
+function useVoice(from, to) {
+  for (const x of [...state.items, ...state.todos, ...Object.values(state.remind), form.back || {}]) if (x.voice === from) x.voice = to;
+}
+let recTimer;
+const stopTimer = () => { clearInterval(recTimer); recTimer = null; };
+function stopRecording() {
+  stopTimer();
+  if (phone.stopRecording(form.id)) { form.step = "ready"; form.error = ""; redrawSheet(); }
+  else { form.step = ""; fail("That was too short. Try again."); }
+}
+const fail = text => { form.error = text; redrawSheet(); $("sheet").querySelector(".error").scrollIntoView({ block: "nearest" }); };
+
+/** The first time that can still ring today: at least 5 minutes from now, on a 5-minute mark. */
+function soonest() {
+  const at = new Date(Math.ceil((Date.now() + 5 * 60000) / 300000) * 300000);
+  return dayOf(at) === today() ? timeOf(at) : "23:59";
+}
+/** Keep a to-do's alert in the future by the phone's clock. Returns what to tell the person, or "". */
+function fixTodoTime() {
+  if (form.when === "pick" && form.date && form.date < today()) form.date = today();
+  const d = form.when === "pick" ? form.date : form.when, old = form.time;
+  if (!form.alert || d !== today() || !old || old > timeOf(new Date())) return "";
+  form.time = soonest();
+  return `${showTime(old)} has already passed today. Changed to ${showTime(form.time)}.`;
+}
+
+// ---------- counter ----------
+let counting = null, countTimer;
+function drawCounter() {
+  const item = itemOf(counting.id), n = entry(counting.day, item.id).n || 0, part = Math.min(1, n / item.target), round = 2 * Math.PI * 88;
+  $("counter").innerHTML = `<div class="chead"><button data-do="count-close">Back</button><h2>${esc(item.name)}</h2><span style="width:64px"></span></div>
+  <button class="tap" data-do="count-up" aria-label="Count one. Now ${n} of ${item.target}"><svg viewBox="0 0 200 200" aria-hidden="true"><circle cx="100" cy="100" r="88" fill="#1d2650" stroke="#2b3563" stroke-width="10"/>
+  <circle cx="100" cy="100" r="88" fill="none" stroke="#f2a65a" stroke-width="10" stroke-linecap="round" stroke-dasharray="${part * round} ${round}" transform="rotate(-90 100 100)" ${n ? "" : 'opacity="0"'}/>
+  <text x="100" y="112" font-size="${n > 9999 ? 40 : 54}" font-weight="600">${n}</text><text x="100" y="142" font-size="15" opacity=".8">${n >= item.target ? "Finished" : `of ${item.target}`}</text></svg></button>
+  <div class="cfoot"><button data-do="count-down">Take one back</button><button data-do="count-zero">${counting.sure ? "Tap again to reset" : "Start again"}</button></div>`;
+}
+function setCount(n) {
+  const { id, day: d } = counting, item = itemOf(id), before = entry(d, id).n || 0;
+  setEntry(d, id, { n: Math.max(0, n) });
+  if (n >= item.target && before < item.target) { mark(id, d, "done"); stopAlert(id); navigator.vibrate?.([120, 80, 120]); }
+  else if (n < item.target && before >= item.target) unmark(id, d);
+  else navigator.vibrate?.(12);
+  counting.sure = false;
+  drawCounter();
+  clearTimeout(countTimer); countTimer = setTimeout(saveCount, 400); // not on every quick tap
+}
+function saveCount() { clearTimeout(countTimer); countTimer = null; save(); }
+document.addEventListener("visibilitychange", () => { if (document.hidden && countTimer) saveCount(); if (document.hidden && recTimer) stopRecording(); });
+$("counter").addEventListener("close", () => { saveCount(); counting = null; draw(); });
+
+// ---------- what each button does ----------
+const commit = text => { save(); closeSheet(); draw(); if (text) toast(text); };
+const actions = {
+  tab({ id }) { tab = id; if (id === "today") day = today(); if (id === "progress") weekEnd = today(); draw(); $("main").scrollTop = 0; },
+  day({ n }) { day = addDays(day, +n); draw(); },
+  week({ n }) { weekEnd = addDays(weekEnd, +n); draw(); },
+  allow() { phone.allow(); },
+  tick({ id }) {
+    const s = entry(day, id).s;
+    if (s === "done" || s === "late") unmark(id, day); else { mark(id, day, "done"); if (day === today()) stopAlert(id); }
+    save(); draw();
+  },
+  item({ id }) {
+    const e = entry(day, id), d = tab === "today" ? day : today(), now = tab === "today" ? e : entry(d, id);
+    openSheet("item", { id, day: d, s: now.s || (passed(itemOf(id), d) ? "missed" : ""), why: now.why || "", again: now.s ? state.remind[id]?.day === d : true, voice: (state.remind[id]?.day === d ? state.remind[id] : itemOf(id)).voice || "" });
+  },
+  "item-save"() {
+    const { id, day: d, s, why, again } = form;
+    if (!s) return closeSheet();
+    const trouble = s !== "done";
+    mark(id, d, s);
+    if (trouble) setEntry(d, id, { why: why.trim() });
+    if (d === today()) stopAlert(id);
+    if (trouble && again) { state.remind[id] = { day: d, s, why: why.trim(), voice: form.voice }; delete state.skip[id]; needPermission(); }
+    else if (state.remind[id]?.day === d) delete state.remind[id];
+    const next = trouble && again && comingAlerts().find(a => a.id === id);
+    commit(next ? `Alert set for ${dayName(next.day).toLowerCase()}, ${showTime(next.time)}` : "Saved");
+  },
+  alert({ id }) { const i = itemOf(id); openSheet("alert", { id, alarm: i.alarm, time: i.time, voice: i.voice || "" }); },
+  "alert-save"() {
+    if (!form.time) return fail("Choose a time.");
+    const i = itemOf(form.id), again = state.remind[i.id];
+    if (again && (again.voice || "") === (i.voice || "")) again.voice = form.voice;
+    if (i.alarm !== form.alarm) actions.alarm({ id: i.id });
+    Object.assign(i, { time: form.time, voice: form.voice }); commit("Saved");
+  },
+  play({ id }) { phone.play(id); },
+  "voice-new"() { openSheet("voice", { id: newId(), name: "", step: "", back: $("sheet").open ? form : null }); },
+  "voice-edit"({ id }) { openSheet("voice", { id, old: true, name: voiceName(id), back: $("sheet").open ? form : null }); },
+  "sheet-back"() { closeSheet(); },
+  "rec-start"() {
+    if (!phone.mayRecord()) { phone.askToRecord(); return fail("Allow the microphone, then tap Record again."); }
+    if (form.old) Object.assign(form, { replaces: form.id, id: newId(), old: false, sure: false }); // the old sound stays until Save
+    if (!phone.record(form.id)) return fail("Could not record. Close other apps that use the microphone.");
+    form.step = "recording"; form.error = ""; redrawSheet();
+    const start = Date.now();
+    recTimer = setInterval(() => {
+      const s = Math.floor((Date.now() - start) / 1000);
+      if (s >= 60) return stopRecording();
+      $("secs").textContent = `0:${two(s)}`;
+    }, 250);
+  },
+  "rec-stop"() { stopRecording(); },
+  "voice-save"() {
+    const name = form.name.trim(), { id, back, replaces } = form;
+    if (!name) return fail("Write a name first.");
+    const old = state.voices.find(v => v.id === (replaces || id));
+    if (old) Object.assign(old, { id, name }); else state.voices.push({ id, name });
+    if (replaces) useVoice(replaces, id);
+    if (back && !old) back.voice = id; // a new recording is chosen at once
+    form.saved = true; commit("Saved");
+    if (replaces) phone.deleteVoice(replaces);
+  },
+  "voice-delete"() {
+    if (!form.sure) { form.sure = true; return redrawSheet(); }
+    const { id } = form;
+    state.voices = state.voices.filter(v => v.id !== id);
+    useVoice(id, ""); // back to the phone's alarm
+    phone.deleteVoice(id); commit("Deleted");
+  },
+  unskip() { delete state.skip[form.id]; commit("Tomorrow's alert is on"); },
+  "item-new"() { openSheet("edit", { name: "", counted: false, target: 100, alarm: false, time: "08:00", voice: "" }); },
+  "item-edit"() { const i = itemOf(form.id); openSheet("edit", { id: i.id, name: i.name, counted: !!i.target, target: i.target || 100, alarm: i.alarm, time: i.time, voice: i.voice || "" }); },
+  "edit-save"() {
+    const name = form.name.trim(), target = form.counted ? Math.floor(+form.target) : 0;
+    if (!name) return fail("Write a name first.");
+    if (form.counted && !(target >= 1 && target <= 100000)) return fail("Write a number from 1 to 100000.");
+    if (!form.time) return fail("Choose a time.");
+    const values = { name, target, alarm: form.alarm, time: form.time, voice: form.voice };
+    if (form.id) Object.assign(itemOf(form.id), values); else state.items.push({ id: newId(), prayer: false, from: day, ...values });
+    if (form.alarm) needPermission();
+    commit("Saved");
+  },
+  "edit-delete"() {
+    if (!form.sure) { form.sure = true; return redrawSheet(); }
+    itemOf(form.id).ended = today(); delete state.remind[form.id]; stopAlert(form.id); commit("Deleted"); // old days keep their record
+  },
+  alarm({ id }) { const i = itemOf(id); i.alarm = !i.alarm; delete state.skip[id]; if (i.alarm) needPermission(); else { delete state.remind[id]; stopAlert(id); } save(); draw(); },
+  loud() { state.loud = !state.loud; save(); draw(); },
+  test() {
+    needPermission();
+    const at = new Date(Date.now() + 60000);
+    testAlert = { id: "test", title: "Test alert", note: "Alerts are working.", done: "Good", day: dayOf(at), time: timeOf(at), ...sound(""), repeat: "once" };
+    save();
+    toast("Lock your phone and wait for the alert.");
+  },
+  count({ id }) { counting = { id, day }; drawCounter(); $("counter").showModal(); },
+  "count-up"() { setCount((entry(counting.day, counting.id).n || 0) + 1); },
+  "count-down"() { setCount(Math.max(0, (entry(counting.day, counting.id).n || 0) - 1)); },
+  "count-zero"() { if (counting.sure) setCount(0); else { counting.sure = true; drawCounter(); } },
+  "count-close"() { $("counter").close(); },
+  "todo-new"() { openSheet("todo", { text: "", when: today(), date: addDays(today(), 2), alert: false, time: "10:00", voice: "" }); },
+  "todo-edit"({ id }) {
+    const t = state.todos.find(x => x.id === id), quick = ["", today(), addDays(today(), 1)].includes(t.day);
+    openSheet("todo", { id, text: t.text, when: quick ? t.day : "pick", date: t.day || addDays(today(), 2), alert: !!t.time, time: t.time || "10:00", voice: t.voice || "" });
+  },
+  "todo-save"() {
+    const text = form.text.trim(), d = form.when === "pick" ? form.date : form.when, old = state.todos.find(t => t.id === form.id);
+    const time = d && form.alert ? form.time : "";
+    if (!text) return fail("Write what you need to do.");
+    if (form.when === "pick" && !d) return fail("Choose a date.");
+    if (d && form.alert && !time) return fail("Choose a time.");
+    if (time && !(old && old.day === d && old.time === time) && `${d} ${time}` <= `${today()} ${timeOf(new Date())}`) return fail(fixTodoTime() || "This time has already passed. Choose a later time.");
+    if (old) { if (old.day !== d || old.time !== time) stopAlert(old.id); Object.assign(old, { text, day: d, time, voice: form.voice }); }
+    else state.todos.push({ id: newId(), text, day: d, time, done: 0, voice: form.voice });
+    if (time) needPermission();
+    commit(time ? `Alert set for ${dayName(d).toLowerCase()}, ${showTime(time)}` : "Saved");
+  },
+  "todo-tick"({ id }) { const t = state.todos.find(x => x.id === id); t.done = t.done ? 0 : Date.now(); if (t.done) stopAlert(id); save(); draw(); },
+  "todo-delete"() { stopAlert(form.id); state.todos = state.todos.filter(t => t.id !== form.id); commit("Deleted"); },
+  "todo-clear"() { state.todos = state.todos.filter(t => !t.done); save(); draw(); },
+  pick({ field, v }) { form[field] = v; if (field === "voice") { if (v) phone.play(v); else phone.stopPlaying(); } form.error = ""; if (form.kind === "todo" && field === "when") fixTodoTime(); redrawSheet(); },
+  flip({ field }) { form[field] = !form[field]; form.error = ""; if (form.kind === "todo") fixTodoTime(); redrawSheet(); },
+};
+// Holding a recording in a sound list opens it, to change or delete it.
+let hold, held = false;
+const heldVoice = e => { const b = e.target.closest?.("[data-field=voice]"); return b?.dataset.v ? b : null; };
+document.addEventListener("pointerdown", e => {
+  clearTimeout(hold); held = false;
+  const b = heldVoice(e);
+  if (b) hold = setTimeout(() => { held = true; navigator.vibrate?.(30); actions["voice-edit"]({ id: b.dataset.v }); }, 500);
+});
+for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { clearTimeout(hold); setTimeout(() => { held = false; }, 100); });
+document.addEventListener("contextmenu", e => { if (heldVoice(e)) e.preventDefault(); });
+document.addEventListener("click", e => {
+  if (held) { held = false; return; } // the finger lifting after a hold is not a tap
+  if (e.target === $("sheet") && e.clientY < $("sheet").getBoundingClientRect().top) return closeSheet(); // tapped outside
+  const b = e.target.closest("[data-do]");
+  if (b && !b.disabled) actions[b.dataset.do](b.dataset);
+});
+$("sheet").addEventListener("input", e => { if (e.target.dataset.field) form[e.target.dataset.field] = e.target.value; });
+$("sheet").addEventListener("change", e => {
+  if (form.kind !== "todo" || !["date", "time"].includes(e.target.dataset.field)) return;
+  const text = fixTodoTime();
+  if (text) fail(text); else if (form.error) { form.error = ""; redrawSheet(); }
+});
+$("main").addEventListener("change", e => {
+  const item = itemOf(e.target.dataset.time);
+  if (!item) return;
+  if (e.target.value) { item.time = e.target.value; save(); }
+  draw();
+});
+
+// ---------- called by the phone app ----------
+window.tabu = {
+  refresh() {
+    readInbox();
+    if (recTimer && document.hidden) stopRecording();
+    if (today() !== seenToday) { if (day === seenToday) day = today(); if (weekEnd === seenToday) weekEnd = today(); seenToday = today(); }
+    if (!$("sheet").open && !$("counter").open) draw();
+  },
+  back() {
+    if ($("sheet").open) closeSheet(); else if ($("counter").open) $("counter").close(); else if (tab !== "today" || day !== today()) actions.tab({ id: "today" }); else return false;
+    return true;
+  },
+};
+setInterval(() => { if (!document.hidden) tabu.refresh(); }, 60000);
+if (!phone) document.addEventListener("visibilitychange", () => { if (!document.hidden) tabu.refresh(); });
+readInbox(); save(); draw();
+</script>
+</body>
+</html>

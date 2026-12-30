@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+  <string name="app_name">Tabu\'s tracker</string>
+  <color name="night">#141b3c</color>
+  <style name="App" parent="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+    <item name="android:statusBarColor">@color/night</item>
+    <item name="android:windowBackground">@color/night</item>
+    <item name="android:windowLightStatusBar">false</item>
+  </style>
+</resources>
