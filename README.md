@@ -1,5 +1,7 @@
 # Tabu's tracker
 
+This app is dedicated to my wife.
+
 An Android app for daily prayers, dhikr, Quran reading and everyday tasks, with alarms that can ring in your own voice.
 
 It works offline, has no account and no ads, and does not ask for internet access.
