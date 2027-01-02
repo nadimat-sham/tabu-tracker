@@ -13,11 +13,11 @@ It works offline, has no account and no ads, and does not ask for internet acces
 ## What it does
 
 - **Prayers and daily tasks:** tick the five prayers, morning and evening dhikr, and Quran reading. Add your own daily tasks.
-- **Late or missed:** mark it, write the reason, and get an alert next time that shows that reason.
+- **Late or missed:** mark it, write the reason, and get an alert next time that shows that reason. Your own reasons are suggested next time. Hold one to delete it from the list.
 - **Counter:** set a daily number for a task, such as 100 durud, and tap to count.
 - **To-do list:** add a task for any day, with an alert at a set time.
 - **Your own voice:** record up to 1 minute and choose a different recording for each alarm. Hold a recording to rename it, record it again or delete it.
-- **Progress:** see each week, your days in a row, and the reasons you wrote.
+- **Progress:** see each week, your days in a row, and each reason you wrote with the times it happened.
 
 Prayer times are not calculated. You set the times yourself and change them with the season.
 

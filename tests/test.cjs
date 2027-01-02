@@ -107,8 +107,37 @@ const shots = process.argv[2], page_ = "file://" + path.join(__dirname, "../inde
   await button("Change Call mum").click(); await button("Delete this recording").click(); await button("Tap again to delete").click();
   assert.ok((await alerts()).every(x => x.voice === "")); assert.deepEqual(await page.evaluate(() => phone.files), []);
 
+  // reasons: own ones are suggested later, hold deletes, Progress shows each one once with its times
+  await page.clock.setFixedTime(new Date(2027, 0, 1, 22, 0));
+  await tab("Today"); await button("Dhuhr: late or missed").click(); await button("Missed").click();
+  const why = page.getByLabel("What was the reason?"), chip = name => page.locator("#sheet .chips").getByRole("button", { name, exact: true });
+  await why.fill("Guests <b> came"); await button("Save").click();
+  await button("Asr: late or missed").click(); await button("Late").click(); await chip("Guests <b> came").click();
+  assert.equal(await why.inputValue(), "Guests <b> came"); await shot("17-suggested"); await button("Save").click();
+  await button("Isha: late or missed").click(); await button("Late").click(); await why.fill(" guests <b>  came. "); await button("Save").click();
+  const holdReason = async name => { const r = await chip(name).boundingBox(); await page.mouse.move(r.x + 20, r.y + 20); await page.mouse.down(); await page.getByText("from this list?").waitFor(); await page.mouse.up(); };
+  await button("Maghrib: late or missed").click(); await button("Late").click();
+  assert.equal(await page.locator("#sheet [data-field=why][data-v]").count(), 6, "the same reason is suggested once");
+  await holdReason("Guests <b> came"); await shot("18-delete-reason"); assert.equal(await why.inputValue(), "", "holding does not choose the reason");
+  await button("Keep").click(); assert.equal(await chip("Guests <b> came").count(), 1);
+  await holdReason("Guests <b> came"); await button("Delete").click(); assert.equal(await chip("Guests <b> came").count(), 0);
+  await holdReason("Forgot"); await button("Delete").click(); assert.equal(await chip("Forgot").count(), 0);
+  const reopen = id => page.locator(`.body[data-do=item][data-id=${id}]`).click();
+  await why.fill("x".repeat(300)); await button("Save").click();
+  await reopen("maghrib"); await shot("19-long-reason");
+  assert.ok(await page.evaluate(() => $("sheet").scrollWidth <= $("sheet").clientWidth), "a long reason fits"); await button("Save").click();
+  await reopen("isha"); await button("Save").click();
+  await reopen("maghrib"); assert.equal(await chip("Guests <b> came").count(), 0, "saving an old day again does not bring it back");
+  await why.fill("Guests <b> came"); await button("Save").click();
+  await reopen("maghrib"); assert.equal(await page.locator("#sheet [data-field=why][data-v]").count(), 5, "writing it again brings it back"); await button("Save").click();
+  await tab("Progress");
+  const group = page.locator(".why", { hasText: /guests/i }); assert.equal(await group.count(), 1); assert.equal(await group.locator("small").count(), 4);
+  await page.evaluate(() => { for (const d of ["2026-12-27", "2026-12-28"]) state.log[d] = { dhuhr: { s: "late", why: "guests <b> came" } }; draw(); });
+  assert.equal(await group.locator("small").count(), 5); await button("Show all 6").click(); assert.equal(await group.locator("small").count(), 6); await button("Show less").click();
+  await page.clock.setFixedTime(new Date(2027, 0, 1, 5, 50));
+
   // progress, saving, back button, blocked alerts, dark mode
-  await tab("Progress"); await page.getByText("Overslept").waitFor(); await shot("8-progress");
+  await tab("Progress"); await page.locator("main").getByText("Overslept").waitFor(); await page.locator("main").evaluate(m => { m.scrollTop = m.scrollHeight; }); await shot("8-progress");
   assert.equal(await page.evaluate(() => [tabu.back(), tabu.back()].join()), "true,false");
   await page.evaluate(() => { phone.block = "notifications"; tabu.refresh(); }); await page.getByText("blocking alerts").waitFor();
   await page.reload(); assert.equal(await box("Fajr").getAttribute("aria-checked"), "true");

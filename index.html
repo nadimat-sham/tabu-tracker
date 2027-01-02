@@ -85,7 +85,8 @@ label.field,.field{display:block;margin-top:16px;font-weight:500}
 .field textarea{resize:none}
 .chips{display:flex;flex-wrap:wrap;margin:8px -8px 0 0}
 .chips button{margin:0 8px 8px 0;min-height:44px;padding:0 16px;border-radius:22px;background:var(--fill)}
-.chips [data-field=voice]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
+.chips [data-field=why]{max-width:calc(100% - 8px);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chips [data-field=voice],.chips [data-field=why]{user-select:none;-webkit-user-select:none;-webkit-touch-callout:none}
 .hint{color:var(--soft);font-size:14px;font-weight:400;margin-bottom:8px}
 .chips [aria-pressed=true]{background:var(--main);color:var(--on-main);font-weight:500}
 .switch{display:flex;align-items:center;gap:12px;width:100%;min-height:56px;margin-top:8px}
@@ -123,7 +124,8 @@ label.field,.field{display:block;margin-top:16px;font-weight:500}
 .legend{display:flex;flex-wrap:wrap;gap:6px 16px;margin:10px 4px;font-size:14px;color:var(--soft)}
 .legend span{display:flex;align-items:center;gap:6px}
 .why{padding:12px 16px}.why+.why{border-top:1px solid var(--line)}
-.why small{color:var(--soft);display:block}
+.why small{color:var(--soft);display:block;margin-top:2px}
+.why .pill{margin:8px 0 0}
 #toast{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);background:var(--ink);color:var(--page);padding:12px 18px;border-radius:14px;width:max-content;max-width:90%;opacity:0;pointer-events:none;transition:opacity .2s}
 #toast.on{opacity:1}
 @media (prefers-reduced-motion:reduce){*{transition:none!important}}
@@ -161,9 +163,10 @@ const START_ITEMS = [
    remind: remind[itemId] = {day, s, why}: alert next time because of what happened on that day
    skip:   skip[itemId] = a day with no alert, because Dismiss was pressed the day before
    todos:  {id, text, day, time, done, voice} where time is set only when it has an alert
+   hidden: reasons deleted from the suggestions, as reasonKey. The days they were written on keep them.
    voices: {id, name}: the person's own recordings; the sound itself is a file kept by the phone app.
            item.voice, todo.voice and remind.voice hold a recording's id, or "" for the phone's alarm sound */
-const blank = () => ({ started: today(), items: START_ITEMS, log: {}, remind: {}, skip: {}, todos: [], voices: [], loud: true });
+const blank = () => ({ started: today(), items: START_ITEMS, log: {}, remind: {}, skip: {}, todos: [], voices: [], hidden: [], loud: true });
 let state = blank();
 try {
   const saved = phone ? phone.load() : localStorage.getItem("tabu");
@@ -309,6 +312,26 @@ function streak(item) {
   while (entry(d, item.id).s === "done") { n++; d = addDays(d, -1); }
   return n;
 }
+const reasonKey = why => why.trim().replace(/\s+/g, " ").replace(/[.!,]+$/, "").toLowerCase();
+/** Every different reason once, the latest first, with each time it was given: [{key, why, times: [{d, i, s}]}]. */
+function reasonGroups() {
+  const groups = new Map();
+  for (const d of Object.keys(state.log).sort().reverse())
+    for (const i of state.items) {
+      const { why, s } = entry(d, i.id);
+      if (!why) continue;
+      const key = reasonKey(why);
+      if (!groups.has(key)) groups.set(key, { key, why, times: [] });
+      groups.get(key).times.push({ d, i, s });
+    }
+  return [...groups.values()];
+}
+const TIMES_SHOWN = 5;
+let openReasons = new Set(); // reasons on Progress showing every time, not only the latest
+function reasonRow({ key, why, times }) {
+  const all = openReasons.has(key), more = times.length > TIMES_SHOWN;
+  return `<div class="why">${esc(why)}${times.slice(0, all ? undefined : TIMES_SHOWN).map(({ d, i, s }) => `<small>${dateText(d)}, ${esc(i.name)}, ${s}</small>`).join("")}${more ? `<button class="pill" data-do="reason-times" data-key="${esc(key)}">${all ? "Show less" : `Show all ${times.length}`}</button>` : ""}</div>`;
+}
 function drawProgress() {
   const days = [...Array(7)].map((_, i) => addDays(weekEnd, i - 6));
   const items = state.items.filter(i => days.some(d => itemsOn(d).includes(i)));
@@ -317,7 +340,6 @@ function drawProgress() {
     const s = entry(d, item.id).s || (d < today() ? "missed" : "");
     return `<span class="mark ${s}" role="img" aria-label="${s || "not yet"}">${{ done: "✓", late: "L", missed: "✕" }[s] || ""}</span>`;
   };
-  const reasons = Object.keys(state.log).sort().reverse().flatMap(d => state.items.filter(i => entry(d, i.id).why).map(i => ({ d, i, e: entry(d, i.id) })));
   const best = state.items.filter(i => !i.ended).map(i => [i, streak(i)]).filter(x => x[1] > 1).sort((a, b) => b[1] - a[1]);
   return `<header class="bar"><h1>Progress</h1></header><div class="wrap">
   <div class="days" style="margin-top:10px"><button data-do="week" data-n="-7" aria-label="Week before" ${days[0] <= state.started ? "disabled" : ""}>${icon(I.left, 'width="26"')}</button><b>${dateText(days[0])} to ${dateText(days[6])}</b><button data-do="week" data-n="7" aria-label="Next week" ${weekEnd >= today() ? "disabled" : ""}>${icon(I.right, 'width="26"')}</button></div>
@@ -325,7 +347,7 @@ function drawProgress() {
   ${items.map(i => `<tr><th>${esc(i.name)}</th>${days.map(d => `<td>${cell(i, d)}</td>`).join("")}</tr>`).join("")}</table></div>
   <div class="legend"><span><i class="mark done">✓</i>Done</span><span><i class="mark late">L</i>Late</span><span><i class="mark missed">✕</i>Missed</span></div>
   ${best.length ? `<h2>Days in a row</h2><div class="card">${best.map(([i, n]) => `<div class="why">${esc(i.name)}: <b>${n} days</b></div>`).join("")}</div>` : ""}
-  <h2>Your reasons</h2><div class="card">${reasons.slice(0, 60).map(({ d, i, e }) => `<div class="why"><small>${dateText(d)}, ${esc(i.name)}, ${e.s}</small>${esc(e.why)}</div>`).join("") || `<p class="empty">When you miss something and write why, it shows here.</p>`}</div></div>`;
+  <h2>Your reasons</h2><div class="card">${reasonGroups().map(reasonRow).join("") || `<p class="empty">When you miss something and write why, it shows here.</p>`}</div></div>`;
 }
 function blockedNotice() {
   const wants = comingAlerts().length, why = wants && phone ? phone.blocked() : "";
@@ -348,6 +370,18 @@ function drawSettings() {
 // ---------- sheets ----------
 let form = null; // what the open sheet is editing
 const REASONS = ["Overslept", "Was busy", "Forgot", "Travelling", "Not well"];
+const OWN_REASONS_SHOWN = 12;
+/** Reasons to choose from: the person's own, the latest first, then the ready ones. */
+function suggestedReasons() {
+  const ready = new Set(REASONS.map(reasonKey)), shown = why => !state.hidden.includes(reasonKey(why));
+  return [...reasonGroups().filter(g => !ready.has(g.key)).map(g => g.why).filter(shown).slice(0, OWN_REASONS_SHOWN), ...REASONS.filter(shown)];
+}
+function reasonField() {
+  const list = suggestedReasons();
+  return chips(list.map(r => [r, r]), "why") + (form.removing
+    ? `<p class="hint" role="alert">Delete "${esc(form.removing)}" from this list? Past days keep it.</p><div class="chips"><button data-do="reason-delete">Delete</button><button data-do="reason-keep">Keep</button></div>`
+    : list.length ? `<p class="hint">Hold a reason to delete it.</p>` : "");
+}
 const chips = (list, field) => `<div class="chips">${list.map(([v, name]) => `<button type="button" data-do="pick" data-field="${field}" data-v="${esc(v)}" aria-pressed="${form[field] === v}">${esc(name)}</button>`).join("")}</div>`;
 const sw = (field, name, small = "") => `<button class="switch" role="switch" aria-checked="${!!form[field]}" data-do="flip" data-field="${field}"><span>${name}${small ? `<small>${small}</small>` : ""}</span><i class="sw"></i></button>`;
 const input = (field, name, more) => `<label class="field">${name}<input data-field="${field}" value="${esc(form[field] ?? "")}" ${more}></label>`;
@@ -372,7 +406,7 @@ const SHEETS = {
     const item = itemOf(form.id), trouble = form.s === "late" || form.s === "missed";
     return `<h2>${esc(item.name)}</h2><p class="sub">${dayName(form.day)}</p>
     ${chips([["done", item.prayer ? "On time" : "Done"], ["late", "Late"], ["missed", "Missed"]], "s")}
-    ${trouble ? `<label class="field">What was the reason?<textarea rows="2" maxlength="300" data-field="why" placeholder="Write it, or choose one below">${esc(form.why)}</textarea></label>${chips(REASONS.map(r => [r, r]), "why")}
+    ${trouble ? `<label class="field">What was the reason?<textarea rows="2" maxlength="300" data-field="why" placeholder="Write it, or choose one below">${esc(form.why)}</textarea></label>${reasonField()}
       ${sw("again", "Alert me next time", `At ${showTime(item.time)}, with this reason`)}${form.again ? soundField() : ""}` : ""}
     <button class="big" data-do="item-save">Save</button>
     ${item.prayer ? "" : `<button class="plain" data-do="item-edit">Change this task</button>`}
@@ -468,20 +502,32 @@ const actions = {
   },
   item({ id }) {
     const e = entry(day, id), d = tab === "today" ? day : today(), now = tab === "today" ? e : entry(d, id);
-    openSheet("item", { id, day: d, s: now.s || (passed(itemOf(id), d) ? "missed" : ""), why: now.why || "", again: now.s ? state.remind[id]?.day === d : true, voice: (state.remind[id]?.day === d ? state.remind[id] : itemOf(id)).voice || "" });
+    openSheet("item", { id, day: d, s: now.s || (passed(itemOf(id), d) ? "missed" : ""), why: now.why || "", stayHidden: [reasonKey(now.why || "")], again: now.s ? state.remind[id]?.day === d : true, voice: (state.remind[id]?.day === d ? state.remind[id] : itemOf(id)).voice || "" });
   },
   "item-save"() {
     const { id, day: d, s, why, again } = form;
     if (!s) return closeSheet();
     const trouble = s !== "done";
     mark(id, d, s);
-    if (trouble) setEntry(d, id, { why: why.trim() });
+    if (trouble) {
+      setEntry(d, id, { why: why.trim() });
+      const key = reasonKey(why);
+      if (!form.stayHidden.includes(key)) state.hidden = state.hidden.filter(k => k !== key); // given again, so suggest it again
+    }
     if (d === today()) stopAlert(id);
     if (trouble && again) { state.remind[id] = { day: d, s, why: why.trim(), voice: form.voice }; delete state.skip[id]; needPermission(); }
     else if (state.remind[id]?.day === d) delete state.remind[id];
     const next = trouble && again && comingAlerts().find(a => a.id === id);
     commit(next ? `Alert set for ${dayName(next.day).toLowerCase()}, ${showTime(next.time)}` : "Saved");
   },
+  "reason-hold"({ v }) { form.removing = v; redrawSheet(); },
+  "reason-keep"() { form.removing = ""; redrawSheet(); },
+  "reason-delete"() {
+    const key = reasonKey(form.removing);
+    state.hidden.push(key); form.stayHidden.push(key); form.removing = "";
+    save(); redrawSheet();
+  },
+  "reason-times"({ key }) { if (!openReasons.delete(key)) openReasons.add(key); draw(); },
   alert({ id }) { const i = itemOf(id); openSheet("alert", { id, alarm: i.alarm, time: i.time, voice: i.voice || "" }); },
   "alert-save"() {
     if (!form.time) return fail("Choose a time.");
@@ -575,19 +621,22 @@ const actions = {
   "todo-tick"({ id }) { const t = state.todos.find(x => x.id === id); t.done = t.done ? 0 : Date.now(); if (t.done) stopAlert(id); save(); draw(); },
   "todo-delete"() { stopAlert(form.id); state.todos = state.todos.filter(t => t.id !== form.id); commit("Deleted"); },
   "todo-clear"() { state.todos = state.todos.filter(t => !t.done); save(); draw(); },
-  pick({ field, v }) { form[field] = v; if (field === "voice") { if (v) phone.play(v); else phone.stopPlaying(); } form.error = ""; if (form.kind === "todo" && field === "when") fixTodoTime(); redrawSheet(); },
+  pick({ field, v }) { form[field] = v; form.removing = ""; if (field === "voice") { if (v) phone.play(v); else phone.stopPlaying(); } form.error = ""; if (form.kind === "todo" && field === "when") fixTodoTime(); redrawSheet(); },
   flip({ field }) { form[field] = !form[field]; form.error = ""; if (form.kind === "todo") fixTodoTime(); redrawSheet(); },
 };
-// Holding a recording in a sound list opens it, to change or delete it.
+// Holding a recording in a sound list opens it, to change or delete it. Holding a reason asks to delete it.
 let hold, held = false;
-const heldVoice = e => { const b = e.target.closest?.("[data-field=voice]"); return b?.dataset.v ? b : null; };
+const heldChip = e => { const b = e.target.closest?.("[data-field=voice],[data-field=why]"); return b?.dataset.v ? b : null; };
 document.addEventListener("pointerdown", e => {
   clearTimeout(hold); held = false;
-  const b = heldVoice(e);
-  if (b) hold = setTimeout(() => { held = true; navigator.vibrate?.(30); actions["voice-edit"]({ id: b.dataset.v }); }, 500);
+  const b = heldChip(e);
+  if (b) hold = setTimeout(() => {
+    held = true; navigator.vibrate?.(30);
+    if (b.dataset.field === "voice") actions["voice-edit"]({ id: b.dataset.v }); else actions["reason-hold"](b.dataset);
+  }, 500);
 });
 for (const end of ["pointerup", "pointercancel"]) document.addEventListener(end, () => { clearTimeout(hold); setTimeout(() => { held = false; }, 100); });
-document.addEventListener("contextmenu", e => { if (heldVoice(e)) e.preventDefault(); });
+document.addEventListener("contextmenu", e => { if (heldChip(e)) e.preventDefault(); });
 document.addEventListener("click", e => {
   if (held) { held = false; return; } // the finger lifting after a hold is not a tap
   if (e.target === $("sheet") && e.clientY < $("sheet").getBoundingClientRect().top) return closeSheet(); // tapped outside
